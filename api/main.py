@@ -1,5 +1,6 @@
 # api/ main .py
 # API FastAPI pour SenSante - Assistant pre - diagnostic medical
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
 import joblib
 import numpy as np
@@ -18,10 +19,10 @@ import numpy as np
 print("Chargement du modèle...")
 
 # Charger les objets sérialisés
-model = joblib.load("models/model.pkl")
-le_sexe = joblib.load("models/encoder_sexe.pkl")
-le_region = joblib.load("models/encoder_region.pkl")
-feature_cols = joblib.load("models/feature_cols.pkl")
+model = joblib.load("../models/model.pkl")
+le_sexe = joblib.load("../models/encoder_sexe.pkl")
+le_region = joblib.load("../models/encoder_region.pkl")
+feature_cols = joblib.load("../models/feature_cols.pkl")
 
 # Vérifier le type du modèle et ses classes
 print(f"Modèle chargé : {type(model).__name__}")
@@ -132,3 +133,13 @@ def predict(patient: PatientInput):
         message=messages.get(diagnostic, "Consultez un médecin.")
     )
     
+
+#CORS
+# Autoriser les requetes depuis le frontend
+app.add_middleware(
+CORSMiddleware,
+allow_origins =["*"] , # En dev : tout accepter
+allow_credentials = True ,
+allow_methods =["*"] ,
+allow_headers =["*"] ,
+)
