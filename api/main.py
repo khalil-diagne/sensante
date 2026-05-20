@@ -1,9 +1,23 @@
 # api/ main .py
 # API FastAPI pour SenSante - Assistant pre - diagnostic medical
+from pathlib import Path
+
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
 import joblib
-import numpy as np
+import pandas as pd
+from pydantic import BaseModel, Field
+from groq import Groq
+import os
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+MODELS_DIR = BASE_DIR / "models"
+
+for env_file in (BASE_DIR / ".env", BASE_DIR / "notebooks" / ".env"):
+    if env_file.exists():
+        load_dotenv(env_file)
+
 # Creer l' application
 app = FastAPI(
     title="SenSante API",
@@ -11,22 +25,23 @@ app = FastAPI(
     version="0.2.0",
 )
 
-# Charger le modele de machine learning
-import joblib
-import numpy as np
-
 # --- Charger le modèle et les encodeurs au démarrage ---
-print("Chargement du modèle...")
+print("Chargement du modele ...")
 
-# Charger les objets sérialisés
-model = joblib.load("../models/model.pkl")
-le_sexe = joblib.load("../models/encoder_sexe.pkl")
-le_region = joblib.load("../models/encoder_region.pkl")
-feature_cols = joblib.load("../models/feature_cols.pkl")
+model = joblib.load(MODELS_DIR / "model.pkl")
+le_sexe = joblib.load(MODELS_DIR / "encoder_sexe.pkl")
+le_region = joblib.load(MODELS_DIR / "encoder_region.pkl")
+feature_cols = joblib.load(MODELS_DIR / "feature_cols.pkl")
 
-# Vérifier le type du modèle et ses classes
-print(f"Modèle chargé : {type(model).__name__}")
-print(f"Classes : {list(model.classes_)}")
+print(f"Modele charge : {list(model.classes_)}")
+
+groq_client = None
+groq_api_key = os.getenv("GROQ_API_KEY")
+if groq_api_key:
+    groq_client = Groq(api_key=groq_api_key)
+    print("Client Groq initialise .")
+else:
+    print("ATTENTION : GROQ_API_KEY non trouve. /explain sera indisponible .")
 
 
 # Route de base : verifier que l'API fonctionne
@@ -34,8 +49,6 @@ print(f"Classes : {list(model.classes_)}")
 def health_check():
     """Verification de l'etat de l'API."""
     return {"status": "ok", "message": "SenSante API is running"}
-
-from pydantic import BaseModel, Field
 
 # --- Schemas Pydantic ---
 
@@ -92,17 +105,20 @@ def predict(patient: PatientInput):
             message=f"Region inconnue : {patient.region}"
         )
 
-    # 2. Construire le vecteur de features
-    features = np.array([[
-        patient.age,
-        sexe_enc,
-        patient.temperature,
-        patient.tension_sys,
-        int(patient.toux),
-        int(patient.fatigue),
-        int(patient.maux_tete),
-        region_enc
-    ]])
+    # 2. Construire le vecteur de features (noms alignés sur l'entraînement)
+    features = pd.DataFrame(
+        [[
+            patient.age,
+            sexe_enc,
+            patient.temperature,
+            patient.tension_sys,
+            int(patient.toux),
+            int(patient.fatigue),
+            int(patient.maux_tete),
+            region_enc,
+        ]],
+        columns=feature_cols,
+    )
 
     # 3. Prédire
     diagnostic = model.predict(features)[0]
@@ -134,6 +150,67 @@ def predict(patient: PatientInput):
     )
     
 
+
+
+class ExplainInput(BaseModel):
+    diagnostic: str = Field(..., description="Diagnostic prédit par le modèle")
+    probabilite: float = Field(..., description="Probabilité du diagnostic")
+    age: int = Field(...)
+    sexe: str = Field(...)
+    temperature: float = Field(...)
+    region: str = Field(...)
+
+
+class ExplainOutput(BaseModel):
+    explication: str = Field(..., description="Explication en français")
+    modele_llm: str = Field(
+        default="llama-3.1-8b-instant", description="Modèle LLM utilisé"
+    )
+
+SYSTEM_PROMPT = (
+    "Tu es un assistant médical sénégalais.\n"
+    "Tu reçois un diagnostic et des données patient.\n"
+    "Explique le résultat en français simple, comme un médecin parlerait à son patient.\n"
+    "Sois rassurant mais recommande toujours une consultation médicale.\n"
+    "Maximum 3 phrases.\n"
+    "Ne fais JAMAIS de diagnostic toi-même.\n"
+    "Tu expliques uniquement le diagnostic fourni."
+)
+
+
+@app.post("/explain", response_model=ExplainOutput)
+def explain(data: ExplainInput):
+    """Expliquer un diagnostic en français avec un LLM."""
+    if not groq_client:
+        return ExplainOutput(
+            explication="Service d'explication indisponible. Clé API non configurée.",
+            modele_llm="aucun"
+        )
+
+    # Construire le user prompt
+    user_prompt = (
+        f"Patient : {data.sexe}, {data.age} ans, région {data.region}\n"
+        f"Température : {data.temperature} C\n"
+        f"Diagnostic du modèle : {data.diagnostic} (probabilité {data.probabilite:.0%})\n"
+        f"Explique ce résultat au patient."
+    )
+
+    try:
+        response = groq_client.chat.completions.create(
+            model="llama-3.1-8b-instant",
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt}
+            ],
+            max_tokens=200,
+            temperature=0.3
+        )
+        explication = response.choices[0].message.content
+        
+    except Exception as e:
+        explication = f"Erreur lors de l'appel au LLM : {str(e)}"
+
+    return ExplainOutput(explication=explication)    
 #CORS
 # Autoriser les requetes depuis le frontend
 app.add_middleware(

@@ -1,14 +1,14 @@
 # . gitignore - Fichiers a ne PAS versionner
 # Environnement Python
 __pycache__ /
-*. pyc
+*.pyc
 venv /
-. env
+.env
 # Fichiers OS
-. DS_Store
-Thumbs . db
+.DS_Store
+Thumbs.db
 # IDE
-. vscode /
-. idea /
+.vscode /
+.idea /
 *.png
 !figures/*.png
