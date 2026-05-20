@@ -1,7 +1,8 @@
 # api/ main .py
 # API FastAPI pour SenSante - Assistant pre - diagnostic medical
 from pathlib import Path
-
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI
 import joblib
@@ -13,6 +14,7 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MODELS_DIR = BASE_DIR / "models"
+FRONTEND_DIR = BASE_DIR / "frontend"
 
 for env_file in (BASE_DIR / ".env", BASE_DIR / "notebooks" / ".env"):
     if env_file.exists():
@@ -220,3 +222,12 @@ allow_credentials = True ,
 allow_methods =["*"] ,
 allow_headers =["*"] ,
 )
+
+# Servir le frontend comme fichier statique
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+
+
+@app.get("/")
+def serve_frontend():
+    """Servir la page d'accueil."""
+    return FileResponse(FRONTEND_DIR / "index.html")
