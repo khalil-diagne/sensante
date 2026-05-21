@@ -1,3 +1,25 @@
+---
+title: Sensante
+emoji: 🌿
+colorFrom: green
+colorTo: blue
+sdk: docker
+app_file: app.py
+pinned: false
+---
+
+# SenSante - Assistant pré-diagnostic médical pour le Sénégal
+
+## Stack
+- scikit-learn (modèle ML)
+- FastAPI (API REST)
+- Tailwind CSS (frontend responsive)
+- Groq / Llama 3 (explication LLM)
+- Docker (conteneurisation)
+
+## Auteur
+Khalil Diagne - L2 GLSI - ESP/UCAD - 2026
+
 # SenSante
 Assistant de pre - diagnostic medical pour le Senegal .
 ## Description
